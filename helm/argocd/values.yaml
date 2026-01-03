@@ -1,0 +1,50 @@
+global:
+  domain: localhost
+
+server:
+  service:
+    type: NodePort
+    nodePortHttp: 30082
+    nodePortHttps: 30443
+  extraArgs:
+    - --insecure
+
+dex:
+  enabled: false
+
+redis-ha:
+  enabled: false
+
+controller:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+repoServer:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+applicationSet:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 200m
+      memory: 128Mi
+
+notifications:
+  enabled: false
+
+configs:
+  params:
+    server.insecure: true
