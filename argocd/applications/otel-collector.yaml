@@ -1,0 +1,159 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: otel-collector
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://open-telemetry.github.io/opentelemetry-helm-charts
+    chart: opentelemetry-collector
+    targetRevision: "*"
+    helm:
+      values: |
+        image:
+          repository: otel/opentelemetry-collector-contrib
+          tag: latest
+          pullPolicy: IfNotPresent
+        mode: daemonset
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: 1
+            memory: 512Mi
+        securityContext:
+          runAsUser: 0
+          runAsGroup: 0
+        podSecurityContext:
+          fsGroup: 0
+        config:
+          receivers:
+            otlp:
+              protocols:
+                grpc:
+                  endpoint: 0.0.0.0:4317
+                http:
+                  endpoint: 0.0.0.0:4318
+            filelog:
+              include:
+                - /var/log/containers/*app-*.log
+              start_at: end
+              include_file_path: true
+              include_file_name: false
+              storage: file_storage
+              operators:
+                - id: container-parser
+                  type: container
+                  add_metadata_from_filepath: false
+                - type: json_parser
+                  parse_to: body
+                  if: body matches "^{.*}$"
+                  timestamp:
+                    parse_from: body.time
+                    layout_type: epoch
+                    layout: ms
+                  severity:
+                    parse_from: body.level
+                    overwrite_text: true
+                - type: copy
+                  from: body.service_name
+                  to: resource["service.name"]
+                - type: trace_parser
+                  trace_id:
+                    parse_from: body.trace_id
+                  span_id:
+                    parse_from: body.span_id
+                  trace_flags:
+                    parse_from: body.trace_flags
+          extensions:
+            health_check:
+              endpoint: 0.0.0.0:13133
+            file_storage:
+              directory: /var/lib/otelcol/.data/storage/
+              create_directory: true
+          processors:
+            memory_limiter:
+              check_interval: 5s
+              limit_mib: 400
+            batch:
+              timeout: 5s
+              send_batch_size: 10000
+            resource:
+              attributes:
+                - key: host.name
+                  from_attribute: k8s.node.name
+                  action: upsert
+          exporters:
+            clickhouse:
+              endpoint: tcp://clickhouse-clickhouse.monitoring.svc.cluster.local:9000?dial_timeout=10s
+              database: observability
+              username: otel
+              password: otel123
+              logs_table_name: otel_logs
+              traces_table_name: otel_traces
+              ttl: 72h
+              create_schema: true
+              timeout: 10s
+              retry_on_failure:
+                enabled: true
+                initial_interval: 5s
+                max_interval: 30s
+                max_elapsed_time: 300s
+            debug:
+              verbosity: basic
+          service:
+            extensions:
+              - health_check
+              - file_storage
+            pipelines:
+              traces:
+                receivers:
+                  - otlp
+                processors:
+                  - memory_limiter
+                  - batch
+                  - resource
+                exporters:
+                  - clickhouse
+              logs:
+                receivers:
+                  - filelog
+                processors:
+                  - memory_limiter
+                  - batch
+                exporters:
+                  - clickhouse
+        service:
+          enabled: true
+          type: ClusterIP
+          internalTrafficPolicy: Local
+        extraVolumes:
+          - name: varlog
+            hostPath:
+              path: /var/log
+          - name: varlibdockercontainers
+            hostPath:
+              path: /var/lib/docker/containers
+          - name: otelcolstorage
+            hostPath:
+              path: /var/lib/otelcol
+        extraVolumeMounts:
+          - name: varlog
+            mountPath: /var/log
+            readOnly: true
+          - name: varlibdockercontainers
+            mountPath: /var/lib/docker/containers
+            readOnly: true
+          - name: otelcolstorage
+            mountPath: /var/lib/otelcol
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: observability
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
