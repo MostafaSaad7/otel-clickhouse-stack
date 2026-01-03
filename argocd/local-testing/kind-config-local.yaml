@@ -1,0 +1,19 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraMounts:
+      - hostPath: ${PWD}/otelcol-storage
+        containerPath: /var/lib/otelcol
+      - hostPath: ${PWD}
+        containerPath: /local-repo
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 30080
+        protocol: TCP
+      - containerPort: 30090
+        hostPort: 30090
+        protocol: TCP
+      - containerPort: 30082
+        hostPort: 30082
+        protocol: TCP
