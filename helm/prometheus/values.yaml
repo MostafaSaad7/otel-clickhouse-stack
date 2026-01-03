@@ -1,0 +1,31 @@
+prometheus:
+  prometheusSpec:
+    retention: 15d
+  service:
+    type: NodePort
+    nodePort: 30090
+
+grafana:
+  service:
+    type: NodePort
+    nodePort: 30080
+  adminPassword: "admin123"
+  plugins:
+    - grafana-clickhouse-datasource
+  additionalDataSources:
+    - name: ClickHouse
+      type: grafana-clickhouse-datasource
+      uid: clickhouse
+      jsonData:
+        defaultDatabase: observability
+        port: 8123
+        server: clickhouse-clickhouse.monitoring.svc.cluster.local
+        username: otel
+        protocol: http
+      secureJsonData:
+        password: otel123
+      editable: true
+
+alertmanager:
+  service:
+    type: ClusterIP
