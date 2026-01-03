@@ -1,0 +1,135 @@
+image:
+  repository: otel/opentelemetry-collector-contrib
+  tag: latest
+  pullPolicy: IfNotPresent
+
+mode: daemonset
+
+securityContext:
+  runAsUser: 0
+  runAsGroup: 0
+
+podSecurityContext:
+  fsGroup: 0
+
+config:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+    filelog:
+      include:
+        - /var/log/containers/*app-*.log
+      start_at: end
+      include_file_path: true
+      include_file_name: false
+      storage: file_storage
+      operators:
+        - id: container-parser
+          type: container
+          add_metadata_from_filepath: false
+        - type: json_parser
+          parse_to: body
+          if: body matches "^{.*}$"
+          timestamp:
+            parse_from: body.time
+            layout_type: epoch
+            layout: ms
+          severity:
+            parse_from: body.level
+            overwrite_text: true
+        - type: copy
+          from: body.service_name
+          to: resource["service.name"]
+        - type: trace_parser
+          trace_id:
+            parse_from: body.trace_id
+          span_id:
+            parse_from: body.span_id
+          trace_flags:
+            parse_from: body.trace_flags
+
+  extensions:
+    health_check:
+      endpoint: 0.0.0.0:13133
+    pprof:
+      endpoint: 0.0.0.0:1777
+    zpages:
+      endpoint: 0.0.0.0:55679
+    file_storage:
+      directory: /var/lib/otelcol/.data/storage/
+      create_directory: true
+
+  processors:
+    memory_limiter:
+      check_interval: 5s
+      limit_mib: 512
+    batch:
+      timeout: 5s
+      send_batch_size: 5000
+
+  exporters:
+    clickhouse:
+      endpoint: tcp://clickhouse-clickhouse.monitoring.svc.cluster.local:9000?compress=lz4&async_insert=1
+      database: observability
+      username: otel
+      password: otel123
+      logs_table_name: otel_logs
+      traces_table_name: otel_traces
+      create_schema: true
+      ttl: 8760h
+    debug:
+      verbosity: detailed
+
+  service:
+    extensions:
+      - health_check
+      - pprof
+      - zpages
+      - file_storage
+    pipelines:
+      logs:
+        receivers:
+          - filelog
+        processors:
+          - memory_limiter
+          - batch
+        exporters:
+          - debug
+          - clickhouse
+      traces:
+        receivers:
+          - otlp
+        processors:
+          - memory_limiter
+          - batch
+        exporters:
+          - clickhouse
+
+service:
+  enabled: true
+  type: ClusterIP
+
+extraVolumes:
+  - name: varlog
+    hostPath:
+      path: /var/log
+  - name: varlibdockercontainers
+    hostPath:
+      path: /var/lib/docker/containers
+  - name: otelcolstorage
+    hostPath:
+      path: /var/lib/otelcol
+
+extraVolumeMounts:
+  - name: varlog
+    mountPath: /var/log
+    readOnly: true
+  - name: varlibdockercontainers
+    mountPath: /var/lib/docker/containers
+    readOnly: true
+  - name: otelcolstorage
+    mountPath: /var/lib/otelcol
