@@ -1,0 +1,39 @@
+cluster:
+  shards: 1
+  replicas: 1
+
+auth:
+  users:
+    - name: admin
+      password: clickhouse123 
+      profile: default
+      quota: default
+      networks:
+        - "::/0"
+
+service:
+  type: NodePort
+  httpPort: 8123
+  nativePort: 9000
+  httpNodePort: 31000
+
+persistence:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 500m
+    memory: 512Mi
+  limits:
+    cpu: 2
+    memory: 2Gi
+
+clickhouse:
+  configOverride: |
+    <clickhouse>
+      <profiles>
+        <default>
+          <max_memory_usage>1500000000</max_memory_usage>
+        </default>
+      </profiles>
+    </clickhouse>
