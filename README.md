@@ -234,6 +234,5 @@ This will delete the Kind cluster and all associated resources.
 - [Grafana ClickHouse Plugin](https://grafana.com/grafana/plugins/grafana-clickhouse-datasource/)
 - https://clickhouse.com/blog/scaling-observability-beyond-100pb-wide-events-replacing-otel
 - https://www.youtube.com/watch?v=0bpr0xzhpjY
-- 
 - https://clickhouse.com/resources/engineering/datadog-alternatives
 
